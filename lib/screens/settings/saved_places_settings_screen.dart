@@ -20,9 +20,10 @@ class _SavedPlacesSettingsScreenState extends State<SavedPlacesSettingsScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.sharedText != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _handleSharedText(widget.sharedText!));
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<SavedPlacesProvider>().load();
+      if (widget.sharedText != null) _handleSharedText(widget.sharedText!);
+    });
   }
 
   Future<void> _handleSharedText(String text) async {
