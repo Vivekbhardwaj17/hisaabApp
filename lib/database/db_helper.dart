@@ -12,7 +12,7 @@ class DBHelper {
   static final DBHelper instance = DBHelper._internal();
 
   static const String dbName = 'hisab.db';
-  static const int dbVersion = 5;
+  static const int dbVersion = 6;
 
   static const String tableExpenses = 'expenses';
   static const String tableCategories = 'categories';
@@ -110,6 +110,12 @@ class DBHelper {
       ''');
       await db.execute('DROP TABLE saved_places_old');
     }
+
+    if (oldVersion < 6) {
+      try {
+        await db.execute('ALTER TABLE $tableSavedPlaces ADD COLUMN sourceUrl TEXT');
+      } catch (_) {}
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -147,7 +153,8 @@ class DBHelper {
         icon INTEGER NOT NULL,
         lat REAL,
         lng REAL,
-        updatedAt TEXT
+        updatedAt TEXT,
+        sourceUrl TEXT
       )
     ''');
 

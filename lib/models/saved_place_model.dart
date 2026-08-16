@@ -7,6 +7,7 @@ class SavedPlaceModel {
   final double? lat;
   final double? lng;
   final String? updatedAt; // ISO8601, null if never set
+  final String? sourceUrl; // original share link, used as a fallback for Show Map
 
   const SavedPlaceModel({
     this.id,
@@ -15,10 +16,12 @@ class SavedPlaceModel {
     this.lat,
     this.lng,
     this.updatedAt,
+    this.sourceUrl,
   });
 
   IconData get iconData => IconData(icon, fontFamily: 'MaterialIcons');
   bool get hasLocation => lat != null && lng != null;
+  bool get canShowMap => hasLocation || sourceUrl != null;
 
   SavedPlaceModel copyWith({
     int? id,
@@ -27,6 +30,7 @@ class SavedPlaceModel {
     double? lat,
     double? lng,
     String? updatedAt,
+    String? sourceUrl,
   }) {
     return SavedPlaceModel(
       id: id ?? this.id,
@@ -35,6 +39,7 @@ class SavedPlaceModel {
       lat: lat ?? this.lat,
       lng: lng ?? this.lng,
       updatedAt: updatedAt ?? this.updatedAt,
+      sourceUrl: sourceUrl ?? this.sourceUrl,
     );
   }
 
@@ -46,6 +51,7 @@ class SavedPlaceModel {
       'lat': lat,
       'lng': lng,
       'updatedAt': updatedAt,
+      'sourceUrl': sourceUrl,
     };
   }
 
@@ -57,6 +63,7 @@ class SavedPlaceModel {
       lat: map['lat'] as double?,
       lng: map['lng'] as double?,
       updatedAt: map['updatedAt'] as String?,
+      sourceUrl: map['sourceUrl'] as String?,
     );
   }
 }

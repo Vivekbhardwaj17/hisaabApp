@@ -10,6 +10,9 @@ import '../../widgets/empty_state.dart';
 const int _startHour = 5;
 const int _endHour = 24;
 const double _pxPerMinute = 1.2;
+const double _timelineLeftInset = 68;
+const double _timelineRightInset = 12;
+const double _columnGap = 6;
 
 class TimetableScreen extends StatefulWidget {
   const TimetableScreen({super.key});
@@ -145,78 +148,99 @@ class _TimetableScreenState extends State<TimetableScreen> {
                       title: 'Nothing scheduled',
                       subtitle: 'Tasks with a time will show up here',
                     )
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: SizedBox(
-                        height: (_endHour - _startHour) * 60 * _pxPerMinute,
-                        child: Stack(
-                          children: [
-                            for (var h = _startHour; h <= _endHour; h++)
-                              Positioned(
-                                top: (h - _startHour) * 60 * _pxPerMinute,
-                                left: 0,
-                                right: 0,
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SizedBox(
-                                      width: 56,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(left: 12),
-                                        child: Text(
-                                          _hourLabel(h),
-                                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
-                                        ),
-                                      ),
-                                    ),
-                                    const Expanded(child: Divider(height: 1)),
-                                    const SizedBox(width: 12),
-                                  ],
-                                ),
-                              ),
-                            for (final occurrence in occurrences)
-                              Positioned(
-                                top: _minutesFromStart(occurrence.start) * _pxPerMinute,
-                                left: 68,
-                                right: 12,
-                                height: (occurrence.end.difference(occurrence.start).inMinutes * _pxPerMinute)
-                                    .clamp(46.0, double.infinity),
-                                child: GestureDetector(
-                                  onTap: () => _showOccurrence(occurrence),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: occurrence.task.priority.color.withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border(
-                                        left: BorderSide(color: occurrence.task.priority.color, width: 3),
-                                      ),
-                                    ),
-                                    child: Column(
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final positioned = layoutOccurrences(occurrences);
+                        final availableWidth = constraints.maxWidth - _timelineLeftInset - _timelineRightInset;
+
+                        return SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: SizedBox(
+                            height: (_endHour - _startHour) * 60 * _pxPerMinute,
+                            child: Stack(
+                              children: [
+                                for (var h = _startHour; h <= _endHour; h++)
+                                  Positioned(
+                                    top: (h - _startHour) * 60 * _pxPerMinute,
+                                    left: 0,
+                                    right: 0,
+                                    child: Row(
                                       crossAxisAlignment: CrossAxisAlignment.start,
-                                      mainAxisAlignment: MainAxisAlignment.center,
                                       children: [
-                                        Text(
-                                          occurrence.task.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            decoration: occurrence.task.isDone ? TextDecoration.lineThrough : null,
+                                        SizedBox(
+                                          width: 56,
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(left: 12),
+                                            child: Text(
+                                              _hourLabel(h),
+                                              style:
+                                                  Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
+                                            ),
                                           ),
                                         ),
-                                        Text(
-                                          '${Formatters.time(occurrence.start)} – ${Formatters.time(occurrence.end)}',
-                                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
-                                        ),
+                                        const Expanded(child: Divider(height: 1)),
+                                        const SizedBox(width: 12),
                                       ],
                                     ),
                                   ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
+                                for (final item in positioned)
+                                  Builder(builder: (context) {
+                                    final occurrence = item.occurrence;
+                                    final colWidth =
+                                        (availableWidth - _columnGap * (item.totalColumns - 1)) / item.totalColumns;
+                                    final left = _timelineLeftInset + item.column * (colWidth + _columnGap);
+
+                                    return Positioned(
+                                      top: _minutesFromStart(occurrence.start) * _pxPerMinute,
+                                      left: left,
+                                      width: colWidth,
+                                      height: (occurrence.end.difference(occurrence.start).inMinutes * _pxPerMinute)
+                                          .clamp(46.0, double.infinity),
+                                      child: GestureDetector(
+                                        onTap: () => _showOccurrence(occurrence),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: occurrence.task.priority.color.withValues(alpha: 0.15),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border(
+                                              left: BorderSide(color: occurrence.task.priority.color, width: 3),
+                                            ),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              Text(
+                                                occurrence.task.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  decoration:
+                                                      occurrence.task.isDone ? TextDecoration.lineThrough : null,
+                                                ),
+                                              ),
+                                              Text(
+                                                '${Formatters.time(occurrence.start)} – ${Formatters.time(occurrence.end)}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(color: Colors.grey),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
             ),
           ],

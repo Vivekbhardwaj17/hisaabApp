@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/saved_place_model.dart';
@@ -31,21 +32,68 @@ class _SavedPlacesSettingsScreenState extends State<SavedPlacesSettingsScreen> {
     );
 
     final name = LocationHelper.extractPlaceName(text) ?? 'Shared Location';
+    final sourceUrl = RegExp(r'https?://\S+').firstMatch(text)?.group(0);
     final result = await LocationHelper.parseLocationLink(text);
     loadingSnackBar.close();
     if (!mounted) return;
 
-    if (result == null) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't detect exact coordinates — set the location manually below.")),
-      );
+    if (result == null && mounted) {
+      await _showCouldNotParseDialog(text);
     }
-    await _openEditor(context, initialName: name, initialLat: result?.lat, initialLng: result?.lng);
+    if (!mounted) return;
+    await _openEditor(
+      context,
+      initialName: name,
+      initialLat: result?.lat,
+      initialLng: result?.lng,
+      initialSourceUrl: sourceUrl,
+    );
+  }
+
+  Future<void> _showCouldNotParseDialog(String rawText) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Couldn't detect coordinates"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Use "Current Location" below to set it manually, or share this text so it can be fixed:'),
+            const SizedBox(height: 12),
+            Container(
+              width: double.maxFinite,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: SelectableText(rawText, style: Theme.of(ctx).textTheme.bodySmall),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: rawText));
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Copied to clipboard')));
+              }
+            },
+            child: const Text('Copy'),
+          ),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK')),
+        ],
+      ),
+    );
   }
 
   Future<void> _openMap(BuildContext context, SavedPlaceModel place) async {
-    if (!place.hasLocation) return;
-    await LocationHelper.openInMaps(context, place.lat!, place.lng!);
+    if (place.hasLocation) {
+      await LocationHelper.openInMaps(context, place.lat!, place.lng!);
+    } else if (place.sourceUrl != null) {
+      await LocationHelper.openLink(context, place.sourceUrl!);
+    }
   }
 
   Future<void> _openEditor(
@@ -54,11 +102,13 @@ class _SavedPlacesSettingsScreenState extends State<SavedPlacesSettingsScreen> {
     String? initialName,
     double? initialLat,
     double? initialLng,
+    String? initialSourceUrl,
   }) async {
     final nameController = TextEditingController(text: existing?.name ?? initialName ?? '');
     double? selectedLat = existing?.lat ?? initialLat;
     double? selectedLng = existing?.lng ?? initialLng;
     String? selectedUpdatedAt = existing?.updatedAt ?? (initialLat != null ? DateTime.now().toIso8601String() : null);
+    final sourceUrl = existing?.sourceUrl ?? initialSourceUrl;
     bool locating = false;
 
     await showModalBottomSheet(
@@ -92,7 +142,9 @@ class _SavedPlacesSettingsScreenState extends State<SavedPlacesSettingsScreen> {
                     Text(
                       selectedLat != null && selectedLng != null
                           ? 'Location set · ${Formatters.dayMonthYear(DateTime.parse(selectedUpdatedAt!))} · ${Formatters.time(DateTime.parse(selectedUpdatedAt!))}'
-                          : 'No location set yet',
+                          : sourceUrl != null
+                              ? 'Exact coordinates not found, but the shared link is saved and will open correctly'
+                              : 'No location set yet',
                       style: Theme.of(ctx).textTheme.bodySmall?.copyWith(color: Colors.grey),
                     ),
                     const SizedBox(height: 12),
@@ -135,6 +187,7 @@ class _SavedPlacesSettingsScreenState extends State<SavedPlacesSettingsScreen> {
                               lat: selectedLat,
                               lng: selectedLng,
                               updatedAt: selectedUpdatedAt,
+                              sourceUrl: sourceUrl,
                             ),
                           );
                         } else {
@@ -144,6 +197,7 @@ class _SavedPlacesSettingsScreenState extends State<SavedPlacesSettingsScreen> {
                               lat: selectedLat,
                               lng: selectedLng,
                               updatedAt: selectedUpdatedAt,
+                              sourceUrl: sourceUrl,
                             ),
                           );
                         }
@@ -209,14 +263,14 @@ class _SavedPlacesSettingsScreenState extends State<SavedPlacesSettingsScreen> {
                 ),
                 title: Text(p.name),
                 subtitle: Text(
-                  p.hasLocation ? 'Tap the map icon to open in Google Maps' : 'No location set',
+                  p.canShowMap ? 'Tap the map icon to open in Google Maps' : 'No location set',
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
                       icon: const Icon(Icons.map_outlined, size: 20),
-                      onPressed: p.hasLocation ? () => _openMap(context, p) : null,
+                      onPressed: p.canShowMap ? () => _openMap(context, p) : null,
                     ),
                     IconButton(
                       icon: const Icon(Icons.delete_outline, size: 20),
